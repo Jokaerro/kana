@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Флеш-кана · тренажёр распознавания</title>
+<style>
+  :root{
+    --bg:#0E1116; --panel:#151A21; --panel2:#1B222B; --line:#232C36;
+    --paper:#FBFBF6; --ink:#141A20;
+    --txt:#C9D2DC; --dim:#6E7C8C; --dimmer:#3C4655;
+    --ready:#4FD1C5; --ok:#3FD39A; --bad:#F0686C; --warn:#E6B450;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+    --jp:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","MS Gothic",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:radial-gradient(1200px 800px at 50% -10%,#12171E,#0E1116 60%);
+    color:var(--txt);font-family:var(--sans);-webkit-font-smoothing:antialiased;
+    display:flex;flex-direction:column;align-items:center;min-height:100%}
+  .wrap{width:100%;max-width:760px;padding:18px 16px 40px}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}
+  h1{font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;margin:0}
+  h1 span{color:var(--ready)}
+  .deckinfo{font-family:var(--mono);font-size:11px;color:var(--dim)}
+
+  .stage{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:stretch}
+  .gauge{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    display:flex;flex-direction:column-reverse;justify-content:space-between;padding:12px 0;align-items:center}
+  .tick{font-family:var(--mono);font-size:9px;color:var(--dimmer);
+    width:100%;text-align:center;padding:2px 0;transition:color .2s,transform .2s}
+  .tick.cur{color:var(--ready);transform:scale(1.18)}
+  .tick.done{color:#2C5F58}
+  .gauge-cap{writing-mode:vertical-rl;transform:rotate(180deg);font-family:var(--mono);
+    font-size:8px;letter-spacing:.2em;color:var(--dimmer);text-transform:uppercase}
+
+  .card{position:relative;background:var(--paper);border-radius:12px;overflow:hidden;
+    min-height:240px;display:flex;align-items:center;justify-content:center;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.06),0 10px 40px -20px #000}
+  .glyph{font-family:var(--jp);font-weight:500;color:var(--ink);line-height:1;user-select:none}
+  .card.correct{box-shadow:inset 0 0 0 2px var(--ok),0 10px 40px -20px #000}
+  .card.wrong{box-shadow:inset 0 0 0 2px var(--bad),0 10px 40px -20px #000}
+  .reveal{position:absolute;bottom:10px;left:0;right:0;text-align:center;
+    font-size:16px;font-weight:600;opacity:0;transition:opacity .12s;padding:0 12px}
+  .reveal.show{opacity:1}
+  .reveal.correct{color:#1B8A63}.reveal.wrong{color:#C23A3E}
+  .reveal small{font-weight:400;color:#5A6068}
+  .idlemsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:#8A9098;font-size:14px;text-align:center;padding:0 24px;line-height:1.5}
+  .rt{position:absolute;top:10px;right:12px;font-family:var(--mono);font-size:10px;color:#B7BCC2}
+
+  .answer{margin-top:12px;display:flex;gap:8px}
+  .answer input{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    color:var(--txt);font-family:var(--mono);font-size:18px;padding:12px 14px;outline:none}
+  .answer input:focus{border-color:var(--ready)}
+  .answer button{padding:0 20px}
+  .mc{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .mc button{padding:14px 10px;font-size:14px;background:var(--panel);position:relative;text-align:left}
+  .mc button .kb{position:absolute;top:4px;right:7px;font-family:var(--mono);font-size:9px;color:var(--dimmer)}
+
+  .hud{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 8px;text-align:center}
+  .stat .v{font-family:var(--mono);font-size:20px;font-weight:600;line-height:1}
+  .stat .l{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-top:5px}
+  .stat .v.acc-hi{color:var(--ok)}.stat .v.acc-lo{color:var(--warn)}
+
+  .worst{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+    display:flex;gap:10px;flex-wrap:wrap;align-items:center;min-height:44px}
+  .worst .t{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-right:4px}
+  .wchip{font-family:var(--jp);font-size:18px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:7px;padding:4px 9px;display:flex;gap:7px;align-items:baseline}
+  .wchip small{font-family:var(--mono);font-size:9px;color:var(--bad)}
+
+  .controls{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button{font-family:var(--sans);font-size:13px;color:var(--txt);background:var(--panel2);
+    border:1px solid var(--line);border-radius:9px;padding:9px 14px;cursor:pointer;transition:.15s}
+  button:hover{border-color:#37414D}
+  button:focus-visible{outline:2px solid var(--ready);outline-offset:2px}
+  button.primary{background:var(--ready);color:#06201E;border-color:var(--ready);font-weight:600}
+  .seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:9px;overflow:hidden;flex-wrap:wrap}
+  .seg button{border:none;border-radius:0;background:transparent;padding:8px 12px;font-size:12px;color:var(--dim)}
+  .seg button.sel{background:var(--panel2);color:var(--txt)}
+
+  .settings{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .fld{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .fld .lb{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:7px}
+
+  .journal{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .jhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .jhead .t{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  .jhead .btns{display:flex;gap:6px}
+  .jhead button{padding:5px 10px;font-size:11px}
+  .jrow{display:grid;grid-template-columns:52px 1fr 56px 52px 62px;gap:8px;
+    font-family:var(--mono);font-size:11px;padding:6px 0;border-top:1px solid var(--line)}
+  .jrow:first-of-type{border-top:none}
+  .jrow .cfg{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .jrow .acc.hi{color:var(--ok)}.jrow .acc.lo{color:var(--warn)}
+  .jempty{font-size:12px;color:var(--dim);padding:4px 0}
+  .note{font-size:11px;color:var(--dim);margin-top:16px;line-height:1.6}
+  .note code{font-family:var(--mono);color:var(--txt)}
+  @media (max-width:560px){.hud{grid-template-columns:repeat(2,1fr)}.settings{grid-template-columns:1fr}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Флеш<span>·</span>кана / 漢字</h1>
+    <div class="deckinfo" id="deckInfo"></div>
+  </header>
+
+  <div class="stage">
+    <div class="gauge" id="gauge"><div class="gauge-cap">exposure&nbsp;ms</div></div>
+    <div class="card" id="card">
+      <div class="rt" id="rtLbl"></div>
+      <div class="idlemsg" id="idle">Выбери колоду и нажми «Старт».<br>Символ вспыхнет и исчезнет — ответь по памяти.</div>
+      <div class="glyph" id="glyph"></div>
+      <div class="reveal" id="reveal"></div>
+    </div>
+  </div>
+
+  <div class="answer" id="answerBox" style="display:none">
+    <input id="ansInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ромадзи → Enter">
+    <button id="ansBtn">Ответ</button>
+  </div>
+  <div class="mc" id="mcBox" style="display:none"></div>
+
+  <div class="hud">
+    <div class="stat"><div class="v" id="sTrials">0</div><div class="l">попыток</div></div>
+    <div class="stat"><div class="v" id="sAcc">—</div><div class="l">точность</div></div>
+    <div class="stat"><div class="v" id="sStreak">0</div><div class="l">серия</div></div>
+    <div class="stat"><div class="v" id="sExp">—</div><div class="l">эксп. ms</div></div>
+  </div>
+
+  <div class="worst" id="worst"><span class="t">Проблемные</span><span class="jempty">—</span></div>
+
+  <div class="controls">
+    <button class="primary" id="startBtn">Старт</button>
+    <div class="seg" id="deckSeg">
+      <button data-deck="hira" class="sel">Хирагана</button>
+      <button data-deck="kata">Катакана</button>
+      <button data-deck="kanaMix">Кана микс</button>
+      <button data-deck="n5">漢字 N5</button>
+      <button data-deck="n4">漢字 N4</button>
+      <button data-deck="n54">N5+N4</button>
+      <button data-deck="custom" id="customBtn" style="display:none">Импорт</button>
+    </div>
+  </div>
+
+  <div class="settings">
+    <div class="fld" id="kanaScopeFld">
+      <div class="lb">Состав каны</div>
+      <div class="seg" id="kanaScopeSeg" style="width:100%">
+        <button data-ks="base" class="sel" style="flex:1">Базовая (46)</button>
+        <button data-ks="daku" style="flex:1">+ дакутэн</button>
+        <button data-ks="yoon" style="flex:1">+ ёон</button>
+      </div>
+    </div>
+    <div class="fld" id="kanjiModeFld" style="display:none">
+      <div class="lb">Ответ для кандзи</div>
+      <div class="seg" id="kanjiModeSeg" style="width:100%">
+        <button data-km="mc" class="sel" style="flex:1">Значение (1 из 4)</button>
+        <button data-km="read" style="flex:1">Чтение (ввод)</button>
+      </div>
+    </div>
+    <div class="fld">
+      <div class="lb">Старт экспозиции</div>
+      <div class="seg" id="speedSeg" style="width:100%">
+        <button data-idx="1" style="flex:1">Медл.</button>
+        <button data-idx="3" class="sel" style="flex:1">Средн.</button>
+        <button data-idx="5" style="flex:1">Быстро</button>
+      </div>
+    </div>
+    <div class="fld">
+      <div class="lb">Ожидание ответа</div>
+      <div class="seg" id="waitSeg" style="width:100%">
+        <button data-wait="0" class="sel" style="flex:1">Ждать меня</button>
+        <button data-wait="5000" style="flex:1">5 с</button>
+        <button data-wait="3000" style="flex:1">3 с</button>
+      </div>
+    </div>
+    <div class="fld">
+      <div class="lb">Адаптация</div>
+      <div class="seg" id="adaptSeg" style="width:100%">
+        <button data-adapt="1" class="sel" style="flex:1">Вкл</button>
+        <button data-adapt="0" style="flex:1">Фикс.</button>
+      </div>
+    </div>
+    <div class="fld">
+      <div class="lb">Своя колода (JSON)</div>
+      <input type="file" id="deckFile" accept=".json" style="font-size:11px;color:var(--dim);width:100%">
+    </div>
+  </div>
+
+  <div class="journal">
+    <div class="jhead">
+      <span class="t">Журнал сессий (пока открыта страница)</span>
+      <span class="btns">
+        <button id="copyBtn">Копировать JSON</button>
+        <button id="dlBtn">Скачать</button>
+      </span>
+    </div>
+    <div id="jlist"><div class="jempty">Сессий пока нет. Экспортируй в конце занятия.</div></div>
+  </div>
+
+  <div class="note">
+    Ввод: <code>Hepburn-ромадзи</code>, вариативные написания принимаются (si=shi, tu=tsu, sya=sha…).
+    Долгие гласные удвоением: <code>kou, juu</code>. Для кандзи в режиме «чтение» подходит <b>любое</b> из основных он/кун-чтений.
+    Формат своей колоды: <code>{"name":"...","kind":"kanji","items":[{"k":"読","r":["doku","yomu"],"m":"читать"}]}</code>.
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= ДАННЫЕ ================= */
+const ROWS_H=[
+ ['あ','a'],['い','i'],['う','u'],['え','e'],['お','o'],
+ ['か','ka'],['き','ki'],['く','ku'],['け','ke'],['こ','ko'],
+ ['さ','sa'],['し','shi'],['す','su'],['せ','se'],['そ','so'],
+ ['た','ta'],['ち','chi'],['つ','tsu'],['て','te'],['と','to'],
+ ['な','na'],['に','ni'],['ぬ','nu'],['ね','ne'],['の','no'],
+ ['は','ha'],['ひ','hi'],['ふ','fu'],['へ','he'],['ほ','ho'],
+ ['ま','ma'],['み','mi'],['む','mu'],['め','me'],['も','mo'],
+ ['や','ya'],['ゆ','yu'],['よ','yo'],
+ ['ら','ra'],['り','ri'],['る','ru'],['れ','re'],['ろ','ro'],
+ ['わ','wa'],['を','wo|o'],['ん','n|nn']
+];
+const DAKU_H=[
+ ['が','ga'],['ぎ','gi'],['ぐ','gu'],['げ','ge'],['ご','go'],
+ ['ざ','za'],['じ','ji'],['ず','zu'],['ぜ','ze'],['ぞ','zo'],
+ ['だ','da'],['ぢ','ji|di'],['づ','zu|du'],['で','de'],['ど','do'],
+ ['ば','ba'],['び','bi'],['ぶ','bu'],['べ','be'],['ぼ','bo'],
+ ['ぱ','pa'],['ぴ','pi'],['ぷ','pu'],['ぺ','pe'],['ぽ','po']
+];
+const YOON_H=[
+ ['きゃ','kya'],['きゅ','kyu'],['きょ','kyo'],
+ ['しゃ','sha'],['しゅ','shu'],['しょ','sho'],
+ ['ちゃ','cha'],['ちゅ','chu'],['ちょ','cho'],
+ ['にゃ','nya'],['にゅ','nyu'],['にょ','nyo'],
+ ['ひゃ','hya'],['ひゅ','hyu'],['ひょ','hyo'],
+ ['みゃ','mya'],['みゅ','myu'],['みょ','myo'],
+ ['りゃ','rya'],['りゅ','ryu'],['りょ','ryo'],
+ ['ぎゃ','gya'],['ぎゅ','gyu'],['ぎょ','gyo'],
+ ['じゃ','ja'],['じゅ','ju'],['じょ','jo'],
+ ['びゃ','bya'],['びゅ','byu'],['びょ','byo'],
+ ['ぴゃ','pya'],['ぴゅ','pyu'],['ぴょ','pyo']
+];
+function toKatakana(s){return s.replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));}
+function kanaDeck(kata,scope){
+  let rows=[...ROWS_H];
+  if(scope==='daku'||scope==='yoon')rows=rows.concat(DAKU_H);
+  if(scope==='yoon')rows=rows.concat(YOON_H);
+  return rows.map(([k,r])=>({k:kata?toKatakana(k):k,r:r.split('|'),m:null}));
+}
+/* --- Кандзи N5 (80) --- */
+const N5=[
+["日","nichi,jitsu,hi,ka","день; солнце"],["一","ichi,hito","один"],["国","koku,kuni","страна"],["人","jin,nin,hito","человек"],
+["年","nen,toshi","год"],["大","dai,tai,oo","большой"],["十","juu,too","десять"],["二","ni,futa","два"],
+["本","hon,moto","книга; основа"],["中","chuu,naka","середина; внутри"],["長","chou,nagai","длинный; глава"],["出","shutsu,deru,dasu","выходить"],
+["三","san,mi","три"],["時","ji,toki","время; час"],["行","kou,gyou,iku","идти"],["見","ken,miru","видеть"],
+["月","getsu,gatsu,tsuki","месяц; луна"],["分","bun,fun,wakaru","минута; делить; понимать"],["後","go,kou,ato,ushiro","после; позади"],["前","zen,mae","перед; до"],
+["生","sei,shou,ikiru,nama","жизнь; рождаться"],["五","go,itsu","пять"],["間","kan,ken,aida,ma","промежуток"],["上","jou,ue,agaru","верх"],
+["東","tou,higashi","восток"],["四","shi,yon,yo","четыре"],["今","kon,ima","сейчас"],["金","kin,kane","золото; деньги"],
+["九","kyuu,ku,kokono","девять"],["入","nyuu,hairu,ireru","входить"],["学","gaku,manabu","учение"],["高","kou,takai","высокий; дорогой"],
+["円","en,marui","иена; круг"],["子","shi,su,ko","ребёнок"],["外","gai,soto,hoka","снаружи"],["八","hachi,ya","восемь"],
+["六","roku,mu","шесть"],["下","ka,ge,shita,kudaru","низ"],["来","rai,kuru","приходить"],["気","ki,ke","дух; энергия"],
+["小","shou,chiisai,ko","маленький"],["七","shichi,nana","семь"],["山","san,yama","гора"],["話","wa,hanasu,hanashi","разговор"],
+["女","jo,nyo,onna","женщина"],["北","hoku,kita","север"],["午","go","полдень"],["百","hyaku","сто"],
+["書","sho,kaku","писать"],["先","sen,saki","впереди; прежде"],["名","mei,myou,na","имя"],["川","sen,kawa","река"],
+["千","sen,chi","тысяча"],["水","sui,mizu","вода"],["半","han,nakaba","половина"],["男","dan,nan,otoko","мужчина"],
+["西","sei,sai,nishi","запад"],["電","den","электричество"],["校","kou","школа"],["語","go,kataru","язык; слово"],
+["土","do,to,tsuchi","земля; почва"],["木","moku,boku,ki","дерево"],["聞","bun,mon,kiku","слышать; спрашивать"],["食","shoku,taberu","еда; есть"],
+["車","sha,kuruma","машина; повозка"],["何","ka,nani,nan","что"],["南","nan,minami","юг"],["万","man,ban","десять тысяч"],
+["毎","mai","каждый"],["白","haku,byaku,shiroi","белый"],["天","ten,ame,ama","небо"],["母","bo,haha","мать"],
+["火","ka,hi","огонь"],["右","u,yuu,migi","правый"],["読","doku,yomu","читать"],["友","yuu,tomo","друг"],
+["左","sa,hidari","левый"],["休","kyuu,yasumu","отдых"],["父","fu,chichi","отец"],["雨","u,ame","дождь"]
+];
+/* --- Кандзи N4 (~160) --- */
+const N4=[
+["会","kai,au","встреча; встречаться"],["同","dou,onaji","одинаковый"],["事","ji,koto","дело"],["自","ji,shi,mizukara","сам"],
+["社","sha,yashiro","фирма; храм"],["発","hatsu","отправление; испускать"],["者","sha,mono","некто; деятель"],["地","chi,ji","земля"],
+["業","gyou,waza","занятие; бизнес"],["方","hou,kata","сторона; способ"],["新","shin,atarashii","новый"],["場","jou,ba","место"],
+["員","in","сотрудник; член"],["立","ritsu,tatsu","стоять"],["開","kai,hiraku,akeru","открывать"],["手","shu,te","рука"],
+["力","ryoku,riki,chikara","сила"],["問","mon,tou","вопрос"],["代","dai,kawaru,yo","замена; эпоха"],["明","mei,myou,akarui","светлый; ясный"],
+["動","dou,ugoku","двигаться"],["京","kyou,kei","столица"],["目","moku,me","глаз"],["通","tsuu,tooru,kayou","проходить"],
+["言","gen,gon,iu","говорить"],["理","ri","логика; принцип"],["体","tai,karada","тело"],["田","den,ta","рисовое поле"],
+["主","shu,nushi,omo","главный; хозяин"],["題","dai","тема"],["意","i","мысль; смысл"],["不","fu,bu","не- (отрицание)"],
+["作","saku,sa,tsukuru","делать; создавать"],["用","you,mochiiru","применение"],["度","do,tabi","раз; степень"],["強","kyou,tsuyoi","сильный"],
+["公","kou,ooyake","общественный"],["持","ji,motsu","держать; иметь"],["野","ya,no","поле; дикий"],["以","i","посредством; от"],
+["思","shi,omou","думать; полагать"],["家","ka,ke,ie,uchi","дом; семья"],["世","sei,se,yo","мир; поколение"],["多","ta,ooi","много"],
+["正","sei,shou,tadashii","правильный"],["安","an,yasui","дешёвый; спокойный"],["院","in","учреждение"],["心","shin,kokoro","сердце; душа"],
+["界","kai","сфера; мир"],["教","kyou,oshieru","учить"],["文","bun,mon,fumi","текст; письмена"],["元","gen,gan,moto","исток; прежний"],
+["重","juu,chou,omoi","тяжёлый; важный"],["近","kin,chikai","близкий"],["考","kou,kangaeru","обдумывать"],["画","ga,kaku","картина; штрих"],
+["海","kai,umi","море"],["売","bai,uru","продавать"],["知","chi,shiru","знать"],["道","dou,michi","дорога; путь"],
+["集","shuu,atsumaru","собирать(ся)"],["別","betsu,wakareru","отдельный; разлука"],["物","butsu,motsu,mono","вещь"],["使","shi,tsukau","использовать"],
+["品","hin,shina","товар; предмет"],["計","kei,hakaru","измерять; план"],["死","shi,shinu","смерть"],["特","toku","особый"],
+["私","shi,watashi","я; частный"],["始","shi,hajimeru","начинать"],["朝","chou,asa","утро"],["運","un,hakobu","везти; судьба"],
+["終","shuu,owaru","конец"],["台","dai,tai","подставка; платформа"],["広","kou,hiroi","широкий"],["住","juu,sumu","проживать"],
+["真","shin,ma","истинный"],["有","yuu,u,aru","иметься"],["口","kou,ku,kuchi","рот"],["少","shou,sukunai,sukoshi","мало"],
+["町","chou,machi","городок"],["料","ryou","плата; материал"],["工","kou,ku","ремесло; техника"],["建","ken,tateru","строить"],
+["空","kuu,sora,aku,kara","небо; пустой"],["急","kyuu,isogu","срочный; спешить"],["止","shi,tomaru","останавливать"],["送","sou,okuru","посылать"],
+["切","setsu,kiru","резать; важный"],["転","ten,korobu","вращаться; падать"],["研","ken,togu","исследование; точить"],["足","soku,ashi,tariru","нога; хватать"],
+["究","kyuu,kiwameru","исследовать"],["楽","gaku,raku,tanoshii","музыка; приятный"],["起","ki,okiru","вставать; возникать"],["着","chaku,kiru,tsuku","прибывать; носить"],
+["店","ten,mise","магазин"],["病","byou,yamai","болезнь"],["質","shitsu","качество"],["待","tai,matsu","ждать"],
+["試","shi,tamesu","испытывать"],["族","zoku","род; семья"],["銀","gin","серебро"],["早","sou,hayai","ранний"],
+["映","ei,utsuru","отражаться; кино"],["親","shin,oya,shitashii","родитель; близкий"],["験","ken","испытание; опыт"],["英","ei","английский; выдающийся"],
+["医","i","медицина"],["仕","shi,tsukaeru","служить"],["去","kyo,ko,saru","уходить; прошлый"],["味","mi,aji","вкус"],
+["写","sha,utsusu","копировать; снимать"],["字","ji","иероглиф; буква"],["答","tou,kotaeru","отвечать"],["夜","ya,yoru","ночь"],
+["音","on,oto,ne","звук"],["注","chuu,sosogu","вливать; внимание"],["帰","ki,kaeru","возвращаться"],["古","ko,furui","старый"],
+["歌","ka,uta,utau","песня; петь"],["買","bai,kau","покупать"],["悪","aku,warui","плохой"],["図","zu,to","схема; план"],
+["週","shuu","неделя"],["室","shitsu","комната"],["歩","ho,aruku","идти пешком"],["風","fuu,kaze","ветер"],
+["紙","shi,kami","бумага"],["黒","koku,kuroi","чёрный"],["花","ka,hana","цветок"],["春","shun,haru","весна"],
+["赤","seki,akai","красный"],["青","sei,aoi","синий"],["館","kan","здание; павильон"],["屋","oku,ya","здание; лавка"],
+["色","shoku,iro","цвет"],["走","sou,hashiru","бежать"],["秋","shuu,aki","осень"],["夏","ka,natsu","лето"],
+["習","shuu,narau","учиться (навыку)"],["駅","eki","станция"],["洋","you","океан; западный"],["旅","ryo,tabi","путешествие"],
+["服","fuku","одежда"],["夕","seki,yuu","вечер"],["借","shaku,kariru","брать взаймы"],["曜","you","день недели"],
+["飲","in,nomu","пить"],["肉","niku","мясо"],["貸","tai,kasu","давать взаймы"],["堂","dou","зал"],
+["鳥","chou,tori","птица"],["飯","han,meshi","варёный рис; еда"],["勉","ben","усердие"],["冬","tou,fuyu","зима"],
+["昼","chuu,hiru","день; полдень"],["茶","cha,sa","чай"],["弟","dai,tei,otouto","младший брат"],["牛","gyuu,ushi","корова"],
+["魚","gyo,sakana","рыба"],["兄","kei,kyou,ani","старший брат"],["犬","ken,inu","собака"],["妹","mai,imouto","младшая сестра"],
+["姉","shi,ane","старшая сестра"],["漢","kan","Китай; кандзи"]
+];
+const mkKanji=arr=>arr.map(([k,r,m])=>({k,r:r.split(','),m}));
+let customDeck=null;
+function getDeck(){
+  const ks=cfg.kanaScope;
+  switch(cfg.deck){
+    case 'hira': return {name:'Хирагана',kind:'kana',items:kanaDeck(false,ks)};
+    case 'kata': return {name:'Катакана',kind:'kana',items:kanaDeck(true,ks)};
+    case 'kanaMix': return {name:'Кана микс',kind:'kana',items:[...kanaDeck(false,ks),...kanaDeck(true,ks)]};
+    case 'n5': return {name:'Кандзи N5',kind:'kanji',items:mkKanji(N5)};
+    case 'n4': return {name:'Кандзи N4',kind:'kanji',items:mkKanji(N4)};
+    case 'n54': return {name:'Кандзи N5+N4',kind:'kanji',items:[...mkKanji(N5),...mkKanji(N4)]};
+    case 'custom': return customDeck;
+  }
+}
+
+/* ================= НОРМАЛИЗАЦИЯ РОМАДЗИ ================= */
+const SUBS=[['sya','sha'],['syu','shu'],['syo','sho'],['tya','cha'],['tyu','chu'],['tyo','cho'],
+ ['zya','ja'],['zyu','ju'],['zyo','jo'],['jya','ja'],['jyu','ju'],['jyo','jo'],
+ ['dya','ja'],['dyu','ju'],['dyo','jo'],['cya','cha'],['cyu','chu'],['cyo','cho'],
+ ['si','shi'],['ti','chi'],['tu','tsu'],['hu','fu'],['zi','ji'],['di','ji'],['du','zu']];
+function normRomaji(s){
+  s=s.toLowerCase().trim().replace(/[^a-z]/g,'');
+  for(const [a,b] of SUBS){ if(a!==b) s=s.split(a).join(b); }
+  return s;
+}
+function readingMatches(input,readings){
+  const inp=normRomaji(input);
+  if(!inp)return false;
+  return readings.some(r=>normRomaji(r)===inp);
+}
+
+/* ================= СОСТОЯНИЕ ================= */
+const EXP=[1500,1000,700,500,350,250,180,120,80];
+let cfg={deck:'hira',kanaScope:'base',kanjiMode:'mc',expIdx:3,adapt:1,waitMs:0};
+let deck=null, state='idle', current=null, tStim=0;
+let expIdx=3, winAtt=0, winCorr=0, sessMaxIdx=3, sessStart=null;
+let stats={trials:0,correct:0,streak:0,best:0,rt:[]};
+let errW={}; /* глиф -> вес ошибок, живёт всю страницу */
+let sessions=[], timers=[], mcOptions=[];
+const $=id=>document.getElementById(id);
+
+function clearTimers(){timers.forEach(clearTimeout);timers=[];}
+function schedule(fn,ms){const t=setTimeout(fn,ms);timers.push(t);return t;}
+
+function weightedPick(){
+  const arr=deck.items.filter(it=>!current||it.k!==current.k);
+  const w=arr.map(it=>1+2*(errW[it.k]||0));
+  let s=w.reduce((a,b)=>a+b,0), r=Math.random()*s;
+  for(let i=0;i<arr.length;i++){r-=w[i];if(r<=0)return arr[i];}
+  return arr[arr.length-1];
+}
+
+function isMC(){return deck.kind==='kanji'&&cfg.kanjiMode==='mc';}
+
+function startSession(){
+  clearTimers();
+  deck=getDeck();
+  if(!deck){alert('Импортируй колоду (JSON)');return;}
+  expIdx=cfg.expIdx;sessMaxIdx=cfg.expIdx;winAtt=0;winCorr=0;
+  stats={trials:0,correct:0,streak:0,best:0,rt:[]};
+  sessStart=new Date();
+  $('idle').style.display='none';
+  $('answerBox').style.display=isMC()?'none':'flex';
+  $('mcBox').style.display=isMC()?'grid':'none';
+  renderGauge();renderStats();renderWorst();renderDeckInfo();
+  $('startBtn').textContent='Стоп';
+  state='run';nextTrial();
+}
+function stopSession(){
+  clearTimers();logSession();
+  state='idle';current=null;
+  $('glyph').textContent='';$('idle').style.display='flex';
+  $('card').className='card';$('reveal').className='reveal';$('rtLbl').textContent='';
+  $('answerBox').style.display='none';$('mcBox').style.display='none';
+  $('startBtn').textContent='Старт';
+  renderStats();
+}
+function nextTrial(){
+  if(state==='idle')return;
+  current=weightedPick();
+  $('card').className='card';$('reveal').className='reveal';
+  $('glyph').textContent='';
+  const inp=$('ansInput');inp.value='';
+  if(isMC())buildMC();
+  state='fixation';
+  schedule(()=>{
+    if(state==='idle')return;
+    const g=$('glyph');
+    g.style.fontSize=(current.k.length>1?'96px':deck.kind==='kanji'?'110px':'120px');
+    g.textContent=current.k;
+    state='stimulus';tStim=performance.now();
+    $('rtLbl').textContent='';
+    if(!isMC())inp.focus();
+    schedule(()=>{
+      if(state!=='stimulus')return;
+      g.textContent='';state='mask';
+      if(!isMC())inp.focus();
+      if(cfg.waitMs>0)schedule(()=>{if(state==='mask')resolve(false,true);},cfg.waitMs);
+    },EXP[expIdx]);
+  },420);
+}
+function buildMC(){
+  const box=$('mcBox');box.innerHTML='';
+  const wrong=deck.items.filter(it=>it.k!==current.k&&it.m!==current.m);
+  const opts=[current];
+  while(opts.length<4&&wrong.length){
+    const i=Math.floor(Math.random()*wrong.length);
+    const c=wrong.splice(i,1)[0];
+    if(!opts.some(o=>o.m===c.m))opts.push(c);
+  }
+  opts.sort(()=>Math.random()-0.5);
+  mcOptions=opts;
+  opts.forEach((o,i)=>{
+    const b=document.createElement('button');
+    b.innerHTML=`${o.m}<span class="kb">${i+1}</span>`;
+    b.onclick=()=>answerMC(i);
+    box.appendChild(b);
+  });
+}
+function answerMC(i){
+  if(state!=='stimulus'&&state!=='mask')return;
+  resolve(mcOptions[i].k===current.k);
+}
+function answerTyped(){
+  if(state!=='stimulus'&&state!=='mask')return;
+  const v=$('ansInput').value;
+  if(!v.trim())return;
+  resolve(readingMatches(v,current.r));
+}
+function resolve(ok,timeout){
+  if(state!=='stimulus'&&state!=='mask')return;
+  state='feedback';
+  const rt=performance.now()-tStim;
+  if(!ok)errW[current.k]=(errW[current.k]||0)+1;
+  else errW[current.k]=Math.max(0,(errW[current.k]||0)-0.5);
+  stats.trials++;
+  if(ok){stats.correct++;stats.streak++;stats.best=Math.max(stats.best,stats.streak);stats.rt.push(rt);}
+  else stats.streak=0;
+  winAtt++;if(ok)winCorr++;
+  if(cfg.adapt&&winAtt>=12){
+    const acc=winCorr/winAtt;
+    if(acc>=0.9&&expIdx<EXP.length-1){expIdx++;sessMaxIdx=Math.max(sessMaxIdx,expIdx);winAtt=0;winCorr=0;renderGauge();}
+    else if(acc<0.6&&expIdx>0){expIdx--;winAtt=0;winCorr=0;renderGauge();}
+    else if(winAtt>=24){winAtt=0;winCorr=0;}
+  }
+  $('glyph').textContent=current.k;
+  const rv=$('reveal');
+  rv.innerHTML=`${current.r.join(' / ')}${current.m?` <small>— ${current.m}</small>`:''}`;
+  rv.className='reveal show '+(ok?'correct':'wrong');
+  $('card').className='card '+(ok?'correct':'wrong');
+  if(!timeout)$('rtLbl').textContent=Math.round(rt)+' ms';
+  beep(ok);
+  renderStats();renderWorst();
+  schedule(nextTrial,ok?520:1400);
+}
+
+/* ================= ЖУРНАЛ ================= */
+function cfgStr(c,deckName){
+  const km=c.kanjiMode==='mc'?'знач':'чтен';
+  return `${deckName}${deckName.includes('андзи')||deckName.startsWith('N')?' '+km:''}`;
+}
+function logSession(){
+  if(!sessStart||stats.trials===0)return;
+  const acc=Math.round(100*stats.correct/stats.trials);
+  const medRt=stats.rt.length?Math.round([...stats.rt].sort((a,b)=>a-b)[Math.floor(stats.rt.length/2)]):null;
+  sessions.push({
+    start:sessStart.toISOString(),end:new Date().toISOString(),
+    deck:deck.name,config:{...cfg},trials:stats.trials,correct:stats.correct,accPct:acc,
+    minExposureMs:EXP[sessMaxIdx],medianRtMs:medRt,bestStreak:stats.best,
+    worst:Object.entries(errW).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>({glyph:k,errWeight:v}))
+  });
+  sessStart=null;renderJournal();
+}
+function renderJournal(){
+  const j=$('jlist');if(!sessions.length)return;
+  j.innerHTML='';
+  [...sessions].reverse().forEach(s=>{
+    const d=new Date(s.start);
+    const hh=String(d.getHours()).padStart(2,'0'),mm=String(d.getMinutes()).padStart(2,'0');
+    const row=document.createElement('div');row.className='jrow';
+    const accCls=s.accPct>=90?'hi':s.accPct<75?'lo':'';
+    row.innerHTML=`<span>${hh}:${mm}</span><span class="cfg">${cfgStr(s.config,s.deck)}</span>`+
+      `<span>${s.trials} п.</span><span class="acc ${accCls}">${s.accPct}%</span><span>≥${s.minExposureMs} ms</span>`;
+    j.appendChild(row);
+  });
+}
+function exportJson(){return JSON.stringify({exported:new Date().toISOString(),sessions},null,2);}
+$('copyBtn').onclick=async()=>{
+  const b=$('copyBtn');
+  try{await navigator.clipboard.writeText(exportJson());b.textContent='Скопировано ✓';}
+  catch(_){b.textContent='Ошибка — Скачай';}
+  setTimeout(()=>b.textContent='Копировать JSON',1600);
+};
+$('dlBtn').onclick=()=>{
+  const blob=new Blob([exportJson()],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='kana-flash-stats-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';
+  a.click();URL.revokeObjectURL(a.href);
+};
+
+/* ================= ИМПОРТ КОЛОДЫ ================= */
+$('deckFile').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const d=JSON.parse(r.result);
+      if(!Array.isArray(d.items)||!d.items.every(it=>it.k&&Array.isArray(it.r)))throw 0;
+      customDeck={name:d.name||'Импорт',kind:d.kind||'kanji',items:d.items};
+      const cb=$('customBtn');cb.style.display='';cb.textContent=customDeck.name+' ('+customDeck.items.length+')';
+      renderDeckInfo();
+    }catch(_){alert('Неверный формат. Ожидается {"name","kind","items":[{"k","r":[],"m"}]}');}
+  };
+  r.readAsText(f);
+});
+
+/* ================= UI ================= */
+function renderDeckInfo(){
+  const d=getDeck();
+  $('deckInfo').textContent=d?`${d.name} · ${d.items.length} симв.`:'колода не загружена';
+}
+function renderGauge(){
+  const g=$('gauge');[...g.querySelectorAll('.tick')].forEach(t=>t.remove());
+  EXP.forEach((ms,i)=>{
+    const d=document.createElement('div');
+    d.className='tick'+(i===expIdx?' cur':i<expIdx?' done':'');
+    d.textContent=ms;g.appendChild(d);
+  });
+}
+function renderStats(){
+  $('sTrials').textContent=stats.trials;
+  const acc=stats.trials?Math.round(100*stats.correct/stats.trials):null;
+  const a=$('sAcc');a.textContent=acc==null?'—':acc+'%';
+  a.className='v'+(acc==null?'':acc>=90?' acc-hi':acc<75?' acc-lo':'');
+  $('sStreak').textContent=stats.streak;
+  $('sExp').textContent=state==='idle'?'—':EXP[expIdx];
+}
+function renderWorst(){
+  const w=$('worst');
+  const top=Object.entries(errW).filter(([,v])=>v>=1).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  w.innerHTML='<span class="t">Проблемные</span>';
+  if(!top.length){w.insertAdjacentHTML('beforeend','<span class="jempty">—</span>');return;}
+  top.forEach(([k,v])=>{
+    w.insertAdjacentHTML('beforeend',`<span class="wchip">${k}<small>×${Math.round(v)}</small></span>`);
+  });
+}
+
+/* сегменты */
+function wireSeg(id,attr,cb){
+  const seg=$(id);
+  seg.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    seg.querySelectorAll('button').forEach(x=>x.classList.remove('sel'));
+    b.classList.add('sel');cb(b.dataset[attr]);
+  });
+}
+wireSeg('deckSeg','deck',v=>{
+  cfg.deck=v;
+  const kana=v==='hira'||v==='kata'||v==='kanaMix';
+  $('kanaScopeFld').style.display=kana?'':'none';
+  $('kanjiModeFld').style.display=kana?'none':'';
+  renderDeckInfo();
+  if(state!=='idle'){stopSession();}
+});
+wireSeg('kanaScopeSeg','ks',v=>{cfg.kanaScope=v;renderDeckInfo();if(state!=='idle')deck=getDeck();});
+wireSeg('kanjiModeSeg','km',v=>{cfg.kanjiMode=v;if(state!=='idle'){$('answerBox').style.display=isMC()?'none':'flex';$('mcBox').style.display=isMC()?'grid':'none';}});
+wireSeg('speedSeg','idx',v=>{cfg.expIdx=+v;if(state==='idle'){expIdx=+v;renderGauge();}});
+wireSeg('waitSeg','wait',v=>cfg.waitMs=+v);
+wireSeg('adaptSeg','adapt',v=>cfg.adapt=+v);
+
+$('startBtn').onclick=()=>{state==='idle'?startSession():stopSession();};
+$('ansBtn').onclick=answerTyped;
+$('ansInput').addEventListener('keydown',e=>{if(e.key==='Enter')answerTyped();});
+window.addEventListener('keydown',e=>{
+  if(isMCActive()&&e.key>='1'&&e.key<='4')answerMC(+e.key-1);
+});
+function isMCActive(){return state!=='idle'&&deck&&isMC();}
+window.addEventListener('beforeunload',()=>{if(state!=='idle')logSession();});
+
+/* звук */
+let actx=null;
+function beep(ok){
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(),g=actx.createGain();
+    o.frequency.value=ok?880:220;o.type=ok?'sine':'square';
+    g.gain.value=0.04;o.connect(g);g.connect(actx.destination);
+    o.start();g.gain.exponentialRampToValueAtTime(0.0001,actx.currentTime+0.12);o.stop(actx.currentTime+0.13);
+  }catch(_){}
+}
+
+/* init */
+renderGauge();renderStats();renderWorst();renderDeckInfo();
+expIdx=cfg.expIdx;
+</script>
+</body>
+</html>
